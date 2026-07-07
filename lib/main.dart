@@ -1,66 +1,58 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'blocs/auth/auth_bloc.dart';
-import 'blocs/auth/auth_event.dart';
-import 'blocs/auth/auth_state.dart';
-import 'blocs/gerbong/gerbong_bloc.dart';
-import 'pages/gerbong/gerbong_list_page.dart';
-import 'pages/login/login_page.dart';
-import 'shared/theme.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:ps_rental/providers/auth_provider.dart';
+import 'package:ps_rental/providers/playstation_provider.dart';
+import 'package:ps_rental/providers/rental_provider.dart';
+import 'package:ps_rental/providers/customer_provider.dart';
+import 'package:ps_rental/screens/splash_screen.dart';
+import 'package:ps_rental/screens/login_screen.dart';
+import 'package:ps_rental/screens/playstation_dashboard.dart';
+import 'package:ps_rental/screens/register_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp());
+  await initializeDateFormatting('id_ID', null);
+  runApp(const PSRentalApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class PSRentalApp extends StatelessWidget {
+  const PSRentalApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
+    return MultiProvider(
       providers: [
-        BlocProvider<AuthBloc>(
-          create: (context) => AuthBloc()..add(const CheckAuthStatus()),
-        ),
-        BlocProvider<GerbongBloc>(
-          create: (context) => GerbongBloc(),
-        ),
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => PlaystationProvider()),
+        ChangeNotifierProvider(create: (_) => RentalProvider()),
+        ChangeNotifierProvider(create: (_) => CustomerProvider()),
       ],
       child: MaterialApp(
-        title: 'Komando Logistik Kereta Api',
+        title: 'PS Rental System',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          primaryColor: CargoTheme.primary,
-          scaffoldBackgroundColor: CargoTheme.background,
-          appBarTheme: const AppBarTheme(
-            backgroundColor: CargoTheme.primary,
-            foregroundColor: Colors.white,
-            elevation: 0,
-          ),
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: CargoTheme.primary,
-            primary: CargoTheme.primary,
-            secondary: CargoTheme.accent,
-          ),
+          primarySwatch: Colors.blue,
           useMaterial3: true,
         ),
-        routes: {
-          '/login': (context) => const LoginPage(),
-          '/home': (context) => const GerbongListPage(),
-        },
-        home: BlocBuilder<AuthBloc, AuthState>(
-          builder: (context, state) {
-            print('🔐 Main BlocBuilder - Auth state: ${state.runtimeType}');
-            if (state is AuthAuthenticated) {
-              print('✅ User authenticated, showing GerbongListPage');
-              return const GerbongListPage();
+        home: Consumer<AuthProvider>(
+          builder: (context, authProvider, _) {
+            if (authProvider.isLoading) {
+              return const SplashScreen();
+            }
+            
+            if (authProvider.isAuthenticated) {
+              return const PlaystationDashboard();
             } else {
-              print('❌ User not authenticated, showing LoginPage');
-              return const LoginPage();
+              return const LoginScreen();
             }
           },
         ),
+        routes: {
+          '/login': (context) => const LoginScreen(),
+          '/register': (context) => const RegisterScreen(),
+          '/dashboard': (context) => const PlaystationDashboard(),
+        },
       ),
     );
   }

@@ -1,11 +1,10 @@
 import 'api_client.dart';
-import '../models/user_model.dart';
 
 class AuthService {
   final ApiClient _apiClient = ApiClient();
 
   /// Login dengan email dan password
-  Future<UserModel> login({
+  Future<void> login({
     required String email,
     required String password,
   }) async {
@@ -19,15 +18,12 @@ class AuthService {
       );
 
       if (response['data'] != null) {
-        final userJson = response['data'];
-        final user = UserModel.fromJson(userJson);
-        
+        final accessToken = response['data']['access_token'];
+
         // Set token untuk request selanjutnya
-        if (user.token != null) {
-          await _apiClient.setToken(user.token!);
+        if (accessToken != null) {
+          await _apiClient.setToken(accessToken);
         }
-        
-        return user;
       } else {
         throw Exception('Invalid response format');
       }
@@ -37,7 +33,7 @@ class AuthService {
   }
 
   /// Register user baru
-  Future<UserModel> register({
+  Future<void> register({
     required String name,
     required String email,
     required String password,
@@ -55,14 +51,11 @@ class AuthService {
       );
 
       if (response['data'] != null) {
-        final userJson = response['data'];
-        final user = UserModel.fromJson(userJson);
-        
-        if (user.token != null) {
-          await _apiClient.setToken(user.token!);
+        final accessToken = response['data']['access_token'];
+
+        if (accessToken != null) {
+          await _apiClient.setToken(accessToken);
         }
-        
-        return user;
       } else {
         throw Exception('Invalid response format');
       }
@@ -72,13 +65,11 @@ class AuthService {
   }
 
   /// Get current user profile
-  Future<UserModel> getProfile() async {
+  Future<void> getProfile() async {
     try {
       final response = await _apiClient.get('/auth/profile');
 
-      if (response['data'] != null) {
-        return UserModel.fromJson(response['data']);
-      } else {
+      if (response['data'] == null) {
         throw Exception('Invalid response format');
       }
     } catch (e) {
@@ -95,7 +86,7 @@ class AuthService {
       // Always clear token even if logout request fails
       // This ensures the user can logout from frontend
       await _apiClient.clearToken();
-      
+
       // Don't throw exception - just log it
       print('⚠️ Logout API error (token cleared anyway): $e');
     }

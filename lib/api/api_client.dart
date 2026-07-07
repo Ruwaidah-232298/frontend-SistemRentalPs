@@ -1,5 +1,5 @@
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:localstorage/localstorage.dart';
 import 'dart:convert';
 
 class ApiClient {
@@ -14,7 +14,7 @@ class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
   
   String? _token;
-  SharedPreferences? _prefs;
+  final LocalStorage _localStorage = LocalStorage('ps_rental_storage');
 
   ApiClient._internal();
 
@@ -22,17 +22,11 @@ class ApiClient {
     return _instance;
   }
 
-  /// Get or initialize SharedPreferences (lazy init)
-  Future<SharedPreferences> _getPrefs() async {
-    _prefs ??= await SharedPreferences.getInstance();
-    return _prefs!;
-  }
-
   /// Initialize and load token from storage
   Future<void> initialize() async {
     try {
-      final prefs = await _getPrefs();
-      _token = prefs.getString(_tokenKey);
+      await _localStorage.ready;
+      _token = _localStorage.getItem(_tokenKey);
       print('🔑 ApiClient initialized. Token from storage: ${_token != null ? _token : 'NONE'}');
     } catch (e) {
       print('❌ Failed to initialize ApiClient: $e');
@@ -43,8 +37,8 @@ class ApiClient {
   Future<void> setToken(String token) async {
     try {
       _token = token;
-      final prefs = await _getPrefs();
-      await prefs.setString(_tokenKey, token);
+      await _localStorage.ready;
+      await _localStorage.setItem(_tokenKey, token);
       print('💾 Token saved: $token');
     } catch (e) {
       print('❌ Failed to set token: $e');
@@ -55,8 +49,8 @@ class ApiClient {
   Future<void> clearToken() async {
     try {
       _token = null;
-      final prefs = await _getPrefs();
-      await prefs.remove(_tokenKey);
+      await _localStorage.ready;
+      await _localStorage.deleteItem(_tokenKey);
       print('🗑️ Token cleared');
     } catch (e) {
       print('❌ Failed to clear token: $e');
@@ -66,8 +60,8 @@ class ApiClient {
   /// Ensure token is loaded into memory from storage
   Future<void> _ensureTokenLoaded() async {
     if (_token == null) {
-      final prefs = await _getPrefs();
-      _token = prefs.getString(_tokenKey);
+      await _localStorage.ready;
+      _token = _localStorage.getItem(_tokenKey);
       if (_token != null) {
         print('🔄 Token loaded from storage for request: $_token');
       }

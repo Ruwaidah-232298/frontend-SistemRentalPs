@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import '../constants/app_colors.dart';
-import '../constants/app_strings.dart';
-import '../constants/app_theme.dart';
-import '../api/auth_service.dart';
+import 'package:provider/provider.dart';
+import 'package:ps_rental/providers/auth_provider.dart';
+import 'package:ps_rental/screens/login_screen.dart';
+import 'package:ps_rental/constants/app_strings.dart';
+import 'package:ps_rental/config/app_theme.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({Key? key}) : super(key: key);
+  const RegisterScreen({super.key});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -15,11 +16,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _passwordController;
-  late TextEditingController _passwordConfirmController;
-  final AuthService _authService = AuthService();
-  bool _isLoading = false;
+  late TextEditingController _confirmPasswordController;
   bool _obscurePassword = true;
-  bool _obscurePasswordConfirm = true;
+  bool _obscureConfirmPassword = true;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -27,7 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _nameController = TextEditingController();
     _emailController = TextEditingController();
     _passwordController = TextEditingController();
-    _passwordConfirmController = TextEditingController();
+    _confirmPasswordController = TextEditingController();
   }
 
   @override
@@ -35,88 +35,80 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _passwordConfirmController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  void _handleRegister() async {
+  void _register() async {
     // Validation
     if (_nameController.text.isEmpty) {
-      _showSnackBar('Nama tidak boleh kosong');
+      _showError(AppStrings.nameRequiredError);
       return;
     }
-
     if (_emailController.text.isEmpty) {
-      _showSnackBar(AppStrings.emailRequiredError);
+      _showError(AppStrings.emailRequiredError);
       return;
     }
-
-    if (!_isValidEmail(_emailController.text)) {
-      _showSnackBar(AppStrings.emailInvalidError);
+    if (!_emailController.text.contains('@')) {
+      _showError(AppStrings.emailInvalidError);
       return;
     }
-
     if (_passwordController.text.isEmpty) {
-      _showSnackBar(AppStrings.passwordRequiredError);
+      _showError(AppStrings.passwordRequiredError);
       return;
     }
-
     if (_passwordController.text.length < 6) {
-      _showSnackBar(AppStrings.passwordMinError);
+      _showError(AppStrings.passwordMinError);
+      return;
+    }
+    if (_passwordController.text != _confirmPasswordController.text) {
+      _showError('Password tidak cocok');
       return;
     }
 
-    if (_passwordController.text != _passwordConfirmController.text) {
-      _showSnackBar('Konfirmasi password tidak sesuai');
-      return;
+    if (mounted) {
+      setState(() => _isLoading = true);
     }
-
-    setState(() {
-      _isLoading = true;
-    });
 
     try {
-      final user = await _authService.register(
-        name: _nameController.text.trim(),
-        email: _emailController.text.trim(),
+      final authProvider = context.read<AuthProvider>();
+      final success = await authProvider.register(
+        name: _nameController.text,
+        email: _emailController.text,
         password: _passwordController.text,
-        passwordConfirmation: _passwordConfirmController.text,
       );
 
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
 
-        _showSnackBar('Registrasi berhasil! Silakan login');
-        
-        // Navigate to login
-        Future.delayed(const Duration(milliseconds: 500), () {
-          if (mounted) {
-            Navigator.pushReplacementNamed(context, '/login');
-          }
-        });
+        if (success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Pendaftaran berhasil! Silakan login.'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const LoginScreen()),
+          );
+        } else {
+          _showError(authProvider.error ?? AppStrings.registerFailed);
+        }
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-        _showSnackBar(e.toString().replaceFirst('Exception: ', ''));
+        setState(() => _isLoading = false);
+        _showError('Error: $e');
       }
     }
   }
 
-  bool _isValidEmail(String email) {
-    final emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-    return emailRegex.hasMatch(email);
-  }
-
-  void _showSnackBar(String message) {
+  void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: AppColors.error,
+        backgroundColor: Colors.red,
       ),
     );
   }
@@ -124,273 +116,259 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Top white space
-            const SizedBox(height: 40),
-
-            // Logo / Icon
-            Container(
-              width: 70,
-              height: 70,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.primaryBright,
-                    AppColors.primaryDark,
-                  ],
-                ),
-              ),
-              child: const Icon(
-                Icons.camera_alt_rounded,
-                color: Colors.white,
-                size: 40,
-              ),
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppTheme.primaryBlue,
+              AppTheme.darkBlue,
+            ],
+          ),
+        ),
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: MediaQuery.of(context).size.height,
             ),
-
-            const SizedBox(height: 20),
-
-            // App Title
-            Text(
-              'Daftar ${AppStrings.appName}',
-              style: AppTheme.headingLarge,
-            ),
-
-            const SizedBox(height: 8),
-
-            // App Subtitle
-            Text(
-              'Buat akun baru Anda',
-              textAlign: TextAlign.center,
-              style: AppTheme.bodySmall,
-            ),
-
-            const SizedBox(height: 32),
-
-            // Form Container
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  // Name TextField
-                  TextField(
-                    controller: _nameController,
-                    keyboardType: TextInputType.name,
-                    decoration: AppTheme.getInputDecoration(
-                      hint: 'Nama Lengkap',
-                      prefixIcon: Icons.person_outline,
-                    ),
-                    style: AppTheme.bodyMedium,
-                    enabled: !_isLoading,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Email TextField
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: AppTheme.getInputDecoration(
-                      hint: AppStrings.emailHint,
-                      prefixIcon: Icons.email_outlined,
-                    ),
-                    style: AppTheme.bodyMedium,
-                    enabled: !_isLoading,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Password TextField
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      hintText: AppStrings.passwordHint,
-                      hintStyle: const TextStyle(color: AppColors.textLight),
-                      prefixIcon: const Icon(
-                        Icons.lock_outlined,
-                        color: AppColors.primaryBright,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          color: AppColors.primaryBright,
+            child: IntrinsicHeight(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Back and Header
+                    SizedBox(height: MediaQuery.of(context).size.height * 0.06),
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(
+                            Icons.arrow_back,
+                            color: Colors.white,
+                          ),
+                          onPressed: () => Navigator.pop(context),
                         ),
-                        onPressed: _isLoading
-                            ? null
-                            : () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                      ),
-                      filled: true,
-                      fillColor: AppColors.backgroundWhite,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderLight,
-                          width: 1,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderLight,
-                          width: 1,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.primaryBright,
-                          width: 2,
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                    ),
-                    style: AppTheme.bodyMedium,
-                    enabled: !_isLoading,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Confirm Password TextField
-                  TextField(
-                    controller: _passwordConfirmController,
-                    obscureText: _obscurePasswordConfirm,
-                    decoration: InputDecoration(
-                      hintText: 'Konfirmasi Kata Sandi',
-                      hintStyle: const TextStyle(color: AppColors.textLight),
-                      prefixIcon: const Icon(
-                        Icons.lock_outlined,
-                        color: AppColors.primaryBright,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePasswordConfirm
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          color: AppColors.primaryBright,
-                        ),
-                        onPressed: _isLoading
-                            ? null
-                            : () {
-                                setState(() {
-                                  _obscurePasswordConfirm =
-                                      !_obscurePasswordConfirm;
-                                });
-                              },
-                      ),
-                      filled: true,
-                      fillColor: AppColors.backgroundWhite,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderLight,
-                          width: 1,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderLight,
-                          width: 1,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.primaryBright,
-                          width: 2,
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                    ),
-                    style: AppTheme.bodyMedium,
-                    enabled: !_isLoading,
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Register Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _handleRegister,
-                      style: AppTheme.getPrimaryButtonStyle().copyWith(
-                        padding: MaterialStateProperty.all(EdgeInsets.zero),
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 24,
-                              width: 24,
-                              child: CircularProgressIndicator(
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
-                                ),
-                                strokeWidth: 3,
-                              ),
-                            )
-                          : Text(
-                              'DAFTAR',
-                              style: AppTheme.bodyLarge.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            AppStrings.registerTitle,
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
                             ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 32),
 
-                  const SizedBox(height: 16),
-
-                  // Login Link
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Sudah punya akun? ',
-                        style: AppTheme.bodySmall,
-                      ),
-                      GestureDetector(
-                        onTap: _isLoading
-                            ? null
-                            : () {
-                                Navigator.pushReplacementNamed(
-                                  context,
-                                  '/login',
-                                );
-                              },
-                        child: Text(
-                          'Masuk',
-                          style: AppTheme.bodySmall.copyWith(
-                            color: AppColors.primaryBright,
-                            fontWeight: FontWeight.bold,
+                    // Name Field
+                    TextField(
+                      controller: _nameController,
+                      enabled: !_isLoading,
+                      decoration: InputDecoration(
+                        hintText: AppStrings.nameHint,
+                        prefixIcon: const Icon(Icons.person),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primaryBlue,
+                            width: 2,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Email Field
+                    TextField(
+                      controller: _emailController,
+                      enabled: !_isLoading,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        hintText: AppStrings.emailHint,
+                        prefixIcon: const Icon(Icons.email),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primaryBlue,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Password Field
+                    TextField(
+                      controller: _passwordController,
+                      enabled: !_isLoading,
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        hintText: AppStrings.passwordHint,
+                        prefixIcon: const Icon(Icons.lock),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            );
+                          },
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primaryBlue,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Confirm Password Field
+                    TextField(
+                      controller: _confirmPasswordController,
+                      enabled: !_isLoading,
+                      obscureText: _obscureConfirmPassword,
+                      decoration: InputDecoration(
+                        hintText: 'Konfirmasi Kata Sandi',
+                        prefixIcon: const Icon(Icons.lock),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureConfirmPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setState(
+                              () =>
+                                  _obscureConfirmPassword = !_obscureConfirmPassword,
+                            );
+                          },
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primaryBlue,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+
+                    // Register Button
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _register,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppTheme.primaryBlue,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          disabledBackgroundColor: Colors.grey[300],
+                        ),
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    AppTheme.primaryBlue,
+                                  ),
+                                ),
+                              )
+                            : const Text(
+                                AppStrings.registerButton,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Login Link
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          AppStrings.haveAccount,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.8),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _isLoading ? null : () => Navigator.pop(context),
+                          child: const Text(
+                            AppStrings.loginLink,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-
-            const SizedBox(height: 40),
-          ],
+          ),
         ),
       ),
     );
